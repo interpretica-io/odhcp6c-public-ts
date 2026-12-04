@@ -1,0 +1,15 @@
+# Build + analysis artifacts (produced on the native host; never committed)
+/build/
+/build-dut/
+/dut-prefix/
+tmp/
+*.log
+log.txt
+log.raw
+tmp_raw_log
+meta_data.json
+ta.*
+builder.log.*
+/meson-logs/
+tmp/
+conf/builder.conf.lock

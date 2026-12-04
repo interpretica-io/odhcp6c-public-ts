@@ -1,0 +1,50 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>Hostile DHCPv6 reply safety tests</description>
+
+    <!-- @page odhcp6c-ts-reply-safety Hostile DHCPv6 reply safety
+          @objective odhcp6c must parse hostile DHCPv6 server replies without
+          crashing, without a sanitizer fault, and must honour a server's
+          rejection of an offered prefix.
+
+          @par Tests:
+          - @ref odhcp6c-ts-reply-safety-pd_status - rejected prefix installed
+          - @ref odhcp6c-ts-reply-safety-malformed - malformed reply battery
+    -->
+
+    <author mailto="maxim.menshikov@interpretica.io" />
+
+    <session track_conf="silent">
+        <!-- @page odhcp6c-ts-reply-safety-pd_status Rejected prefix installed
+              @objective An IA_PREFIX carrying an error Status Code plus a
+              prefix must not be installed or re-requested (RFC 8415 21.13).
+              @par Requirements: REQ-V6C-PD-STATUS
+        -->
+        <run name="pd_status">
+            <script name="pd_status">
+                <objective>A prefix the server rejected must not be used. @md</objective>
+            </script>
+        </run>
+
+        <!-- @page odhcp6c-ts-reply-safety-malformed Malformed reply battery
+              @objective odhcp6c parses each hostile reply with no crash and
+              no AddressSanitizer or UBSan diagnostic.
+              @par Requirements: REQ-V6C-PARSE-SAFE
+        -->
+        <run name="malformed">
+            <script name="malformed">
+                <objective>A malformed DHCPv6 reply must be parsed safely. @md</objective>
+            </script>
+            <arg name="scenario">
+                <value>valid</value>
+                <value>status_huge</value>
+                <value>dns_odd</value>
+                <value>dns_search_junk</value>
+                <value>iaaddr_trunc</value>
+                <value>captive_short</value>
+                <value>many_dns</value>
+                <value>pd_exclude_trunc</value>
+            </arg>
+        </run>
+    </session>
+</package>

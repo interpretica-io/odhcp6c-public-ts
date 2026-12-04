@@ -1,0 +1,36 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>odhcp6c Security Test Suite</description>
+
+    <!-- @page odhcp6c-ts odhcp6c Security Test Suite
+          @objective Test suite for odhcp6c, the OpenWrt DHCPv6(-PD) and
+          router-advertisement client. It runs the real client against a
+          hostile DHCPv6 server over a live, isolated exchange and checks that
+          it parses untrusted replies safely and obeys the protocol.
+
+          @par Test Groups:
+          - @ref odhcp6c-ts-client-lifecycle - DHCPv6 client lifecycle
+          - @ref odhcp6c-ts-reply-safety - hostile DHCPv6 reply safety
+    -->
+
+    <author mailto="maxim.menshikov@interpretica.io" />
+
+    <session track_conf="silent">
+        <prologue>
+            <script name="prologue">
+                <objective>Build odhcp6c and bring up the test link. @md</objective>
+            </script>
+        </prologue>
+        <epilogue>
+            <script name="epilogue">
+                <objective>Finalize test execution. @md</objective>
+            </script>
+        </epilogue>
+        <run>
+            <package name="client-lifecycle" />
+        </run>
+        <run>
+            <package name="reply-safety" />
+        </run>
+    </session>
+</package>

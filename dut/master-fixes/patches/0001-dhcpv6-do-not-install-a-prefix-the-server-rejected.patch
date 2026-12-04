@@ -1,0 +1,31 @@
+From 895ba3b9ded88296c22f6c67b314d89bdec223eb Mon Sep 17 00:00:00 2001
+From: Maxim Menshikov <maxim@menshikov.org>
+Date: Fri, 4 Dec 2026 22:31:16 +0000
+Subject: [PATCH 1/2] dhcpv6: do not install a prefix the server rejected
+
+RFC 8415 21.13: when an IA Prefix option carries a Status Code other than
+Success, the client must not use that prefix. dhcpv6_parse_ia() logs the
+error and marks the renewal failed, but - unlike the symmetric IA Address
+path, which clears update_state - it leaves update_state true, so the
+rejected prefix is still passed to odhcp6c_update_entry() and installed in
+STATE_IA_PD. The client then re-requests, in its next IA_PD, a prefix the
+server explicitly refused (e.g. NoPrefixAvail), which a spoofing server can
+use to push a prefix of its choosing onto the client.
+
+Clear update_state on an IA_PREFIX error status, matching the IA_ADDR path.
+---
+ src/dhcpv6.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/dhcpv6.c b/src/dhcpv6.c
+index 1350a16..bfc0241 100644
+--- a/src/dhcpv6.c
++++ b/src/dhcpv6.c
+@@ -1846,6 +1846,7 @@ static unsigned int dhcpv6_parse_ia(void *opt, void *end, int *ret)
+ 
+ 					dhcpv6_log_status_code(code, "IA_PREFIX", status_msg, msg_len);
+ 					if (ret) *ret = 0; // renewal failed
++					update_state = false;
+ 				} else if (stype == DHCPV6_OPT_PD_EXCLUDE && slen >= 2) {
+ 					/*	RFC 6603 §4.2 Prefix Exclude option */
+ 					uint8_t exclude_length = sdata[0];

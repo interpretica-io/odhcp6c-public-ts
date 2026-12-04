@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 Interpretica Unipessoal Lda
+#
+# External TE repositories catalog (passed to dispatcher.sh with
+# --external). builder.conf binds their libraries to platforms with
+# TE_EXT_REPO_USE and their agent types with TE_TA_TYPE.
+#
+# The reference below says which tag to follow; the commit actually
+# built is recorded in conf/builder.conf.lock, which is committed
+# alongside this file. Run dispatcher.sh --update-external to move
+# it on.
+#
+# Only the tsf-* modules this suite composes are declared (see COVERAGE.md):
+# the host-baseline needs tsf_fs + tsf_kernel; exposure needs tsf_cybersec,
+# tsf_memorymap. The dns-audit group
+# carries its own DSI client, so it needs no extra tsf module.
+
+repositories:
+  # Dependency chain tsf_devtool -> tsf_kernel -> tsf_cybersec -> leaf is
+  # declared in full both here and in conf/builder.conf.
+  - name: tsf_devtool
+    url: https://github.com/interpretica-io/tsf-devtool.git
+    ref: main
+    libs:
+      - tapi_devtool
+  - name: tsf_kernel
+    url: https://github.com/interpretica-io/tsf-kernel.git
+    ref: main
+    libs:
+      - tapi_kernel
+  - name: tsf_cybersec
+    url: https://github.com/interpretica-io/tsf-cybersec.git
+    ref: main
+    libs:
+      # tapi_binscan / tapi_netexpose are part of the tapi_cybersec lib
+      - tapi_cybersec
+  - name: tsf_fs
+    url: https://github.com/interpretica-io/tsf-fs.git
+    ref: main
+    libs:
+      - tapi_fs
+  - name: tsf_memorymap
+    url: https://github.com/interpretica-io/tsf-memorymap.git
+    ref: main
+    libs:
+      - tapi_memmap

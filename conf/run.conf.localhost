@@ -1,0 +1,12 @@
+--opts=device/localhost
+--script=env.localhost
+
+--opts=run.conf.common
+
+--tester-req=!LONG_TERM
+--tester-req=!ULTRA_LONG_TERM
+
+# Default profile skips intrusive and design-only groups. A lab/CI profile
+# opts in with the matching --tester-req=<id> (see COVERAGE.md).
+--tester-req=!AFP_WRITE
+--tester-req=!FUZZ

@@ -1,0 +1,28 @@
+<?xml version="1.0" ?>
+<package version="1.0">
+    <description>DHCPv6 client lifecycle tests</description>
+
+    <!-- @page odhcp6c-ts-client-lifecycle DHCPv6 client lifecycle
+          @objective odhcp6c solicits, requests and reaches the bound state
+          against a well-formed server, and reports the address and prefix it
+          learned.
+
+          @par Tests:
+          - @ref odhcp6c-ts-client-lifecycle-lifecycle - acquire and report
+    -->
+
+    <author mailto="maxim.menshikov@interpretica.io" />
+
+    <session track_conf="silent">
+        <!-- @page odhcp6c-ts-client-lifecycle-lifecycle Acquire and report
+              @objective odhcp6c acquires an IA_NA address and an IA_PD prefix
+              from a well-formed server and reports both to its state script.
+              @par Requirements: REQ-V6C-LIFECYCLE
+        -->
+        <run name="lifecycle">
+            <script name="lifecycle">
+                <objective>odhcp6c acquires and reports an address and prefix. @md</objective>
+            </script>
+        </run>
+    </session>
+</package>

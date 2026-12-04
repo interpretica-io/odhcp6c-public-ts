@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<trc_db unknown_exp_status="passed_ok">
+  <test name="odhcp6c-ts" type="package">
+    <objective>odhcp6c Security Test Suite</objective><notes/>
+    <iter result="PASSED"><notes/>
+      <test name="prologue" type="script"><objective>Suite prologue</objective><notes/>
+        <iter result="PASSED"><notes/></iter></test>
+
+      <test name="client-lifecycle" type="package">
+        <objective>DHCPv6 client lifecycle</objective><notes/>
+        <iter result="PASSED"><notes/>
+          <test name="lifecycle" type="script">
+            <objective>odhcp6c acquires and reports an address and prefix</objective><notes/>
+            <iter result="PASSED"><notes/></iter>
+          </test>
+        </iter>
+      </test>
+
+      <test name="reply-safety" type="package">
+        <objective>Hostile DHCPv6 reply safety</objective><notes/>
+        <iter result="PASSED"><notes/>
+          <test name="pd_status" type="script">
+            <objective>A prefix the server rejected must not be used</objective><notes/>
+            <iter result="PASSED"><notes>
+              F-PD-STATUS: open odhcp6c bug (dhcpv6_parse_ia installs an
+              IA_PREFIX carrying an error Status Code). Fixed by
+              dut/master-fixes/0001 (cfg localhost-fixes).</notes>
+              <results tags="!odhcp6c_fixes"><result value="FAILED">
+                <verdict>odhcp6c installed and re-requested a prefix the server rejected with NoPrefixAvail (RFC 8415 21.13)</verdict>
+              </result></results>
+            </iter>
+          </test>
+
+          <test name="malformed" type="script">
+            <objective>A malformed DHCPv6 reply must be parsed safely</objective><notes/>
+            <!-- F-VLA-SEND: dhcpv6_send() declares a zero-length VLA on every
+                 SOLICIT; -fsanitize=undefined reports it on every exchange, so
+                 every scenario fails on master and passes with the fix
+                 (dut/master-fixes/0002). -->
+            <iter result="PASSED"><arg name="scenario">valid</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">status_huge</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">dns_odd</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">dns_search_junk</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">iaaddr_trunc</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">captive_short</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">many_dns</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+            <iter result="PASSED"><arg name="scenario">pd_exclude_trunc</arg><notes/>
+              <results tags="!odhcp6c_fixes"><result value="FAILED"/></results></iter>
+          </test>
+        </iter>
+      </test>
+
+      <test name="epilogue" type="script"><objective>Suite epilogue</objective><notes/>
+        <iter result="PASSED"><notes/></iter></test>
+    </iter>
+  </test>
+</trc_db>
