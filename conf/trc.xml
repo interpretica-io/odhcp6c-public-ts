@@ -31,6 +31,17 @@
             </iter>
           </test>
 
+          <test name="iana_leak" type="script">
+            <objective>An empty IA_NA must not leak stack</objective><notes>
+              F-IANA-LEAK regression guard: upstream master sends an empty
+              IA_NA (its zero-length VLA has sizeof 0), and the corrected
+              dut/master-fixes/0002 keeps it empty, so this PASSES on both
+              configs. It FAILS only if the naive VLA fix
+              (ia_na_len = sizeof(ia_na_array)) is reintroduced, which ships 28
+              bytes of uninitialised stack on every SOLICIT (CWE-457/200).</notes>
+            <iter result="PASSED"><notes/></iter>
+          </test>
+
           <test name="malformed" type="script">
             <objective>A malformed DHCPv6 reply must be parsed safely</objective><notes/>
             <!-- F-VLA-SEND: dhcpv6_send() declares a zero-length VLA on every

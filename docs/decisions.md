@@ -88,6 +88,29 @@ consequences → how verified.
   `observed=rejected-prefix-rerequested` line into a verdict; the finding is
   present on master-asan and absent on master-fixes.
 
+## D7 — The abuse harness is kept, and the naive VLA fix is rejected
+- **Context**: F-VLA-SEND (a zero-length VLA on every SOLICIT) has an obvious
+  one-line fix: size the array `[cnt ? cnt : 1]`. Applied naively it keeps
+  `ia_na_len = sizeof(ia_na_array)`, which is now 28 for an empty IA_NA.
+- **Choice**: the shipped fix (`dut/master-fixes/0002`) instead ties
+  `ia_na_len` to the entry count (`cnt * sizeof(elem)`), so an empty IA_NA
+  stays empty; and a permanent regression test (`reply-safety/iana_leak`)
+  guards the hazard.
+- **Why**: the naive fix was shown to leak 28 bytes of uninitialised stack —
+  a prior IA Address and a stack pointer — on the wire (CWE-457/200). A fix
+  that trades a benign UB for an information disclosure is worse than the bug.
+- **How found / kept**: a scripted abuse harness (`scripts/abuse/`, built from
+  `serve/rogue_dhcpv6.c`'s approach plus a Python RA/reply fuzzer) floods the
+  real client with mutated replies and raw RAs under ASan+UBSan. It is kept in
+  the repo as reproducible discovery tooling, **not** wired as a TE group: it
+  is non-deterministic (seeded fuzzing) and its verdict (a sanitizer abort or a
+  leaked-bytes line) is a coarse signal, whereas TE groups assert exact,
+  deterministic conduct. The deterministic findings it surfaced are encoded as
+  TE tests (`iana_leak`, and the `malformed` battery).
+- **Verified**: `scripts/abuse/verify_f3.sh` builds a deliberately-naive binary
+  and shows the rogue flags it (1 observation) while upstream master and the
+  shipped fix are silent (0).
+
 ## D6 — tsapi_chmod runs chmod(1) (no chmod RPC in TE)
 - **Context**: the state script written to the agent (`-s`) must be executable;
   the TE build in use exposes no `chmod`/`fchmod` RPC.

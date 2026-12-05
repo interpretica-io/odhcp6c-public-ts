@@ -228,6 +228,18 @@ int main(int argc, char **argv)
             fflush(stdout);
         }
 
+        /* F3: a SOLICIT is always sent with an empty STATE_IA_NA, so its
+         * IA_NA body must be exactly the 12-byte IA header (iaid+t1+t2) with
+         * no IA Address sub-option. A longer body means the client shipped
+         * uninitialised stack bytes (dhcpv6_send sized the option from
+         * sizeof(the VLA) instead of the entry count). */
+        if (mtype == SOLICIT && na && nal > 12) {
+            printf("ROGUE observed=iana-solicit-nonempty tail=%zu hex=", nal - 12);
+            for (size_t k = 12; k < nal && k < 12 + 28; ++k)
+                printf("%02x", na[k]);
+            printf("\n"); fflush(stdout);
+        }
+
         uint8_t out[9000]; size_t rl = 0;
         if (mtype == SOLICIT)
             rl = build_reply(ADVERTISE, in + 1, cbuf, cidl, na_iaid, have_pd, pd_iaid, out);

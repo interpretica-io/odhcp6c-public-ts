@@ -1,4 +1,4 @@
-From de908c5bc3395c472faa7f0bcf7910420cf08674 Mon Sep 17 00:00:00 2001
+From 7311c78980eb96378f2de5392e945074dfdadc6d Mon Sep 17 00:00:00 2001
 From: Maxim Menshikov <maxim@menshikov.org>
 Date: Fri, 4 Dec 2026 22:31:17 +0000
 Subject: [PATCH 2/2] dhcpv6: avoid a zero-length VLA when building IA_NA
@@ -6,15 +6,20 @@ Subject: [PATCH 2/2] dhcpv6: avoid a zero-length VLA when building IA_NA
 dhcpv6_send() declares ia_na_array[ia_na_entry_cnt] as a variable-length
 array. On a SOLICIT, and on any exchange where the client holds no IA_NA
 address yet, ia_na_entry_cnt is 0; a zero-length VLA is undefined behaviour
-in ISO C and is reported by -fsanitize=undefined on every such send. Size
-the array to at least one element; the element is unused when the count is
-zero.
+in ISO C and is reported by -fsanitize=undefined on every such send.
+
+Size the array to at least one element to avoid the zero-length VLA, but
+keep the emitted option length tied to the entry count, not to
+sizeof(ia_na_array): otherwise a zero-entry IA_NA would carry one unwritten
+ia_na_array element -- 28 bytes of uninitialised stack -- on the wire, and
+the empty-IA_NA handling (gated on ia_na_len == 0) would be skipped. With
+ia_na_len derived from the count, an empty IA_NA stays empty.
 ---
- src/dhcpv6.c | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ src/dhcpv6.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/src/dhcpv6.c b/src/dhcpv6.c
-index bfc0241..e4f9bef 100644
+index bfc0241..35eb536 100644
 --- a/src/dhcpv6.c
 +++ b/src/dhcpv6.c
 @@ -884,7 +884,7 @@ static void dhcpv6_send(enum dhcpv6_msg req_msg_type, uint8_t trid[3], uint32_t
@@ -26,3 +31,12 @@ index bfc0241..e4f9bef 100644
  	for (size_t i = 0; i < ia_na_entry_cnt; ++i) {
  		ia_na_array[i].type = htons(DHCPV6_OPT_IA_ADDR);
  		ia_na_array[i].len = htons(sizeof(ia_na_array[i]) - DHCPV6_OPT_HDR_SIZE_U);
+@@ -900,7 +900,7 @@ static void dhcpv6_send(enum dhcpv6_msg req_msg_type, uint8_t trid[3], uint32_t
+ 	}
+ 
+ 	ia_na = ia_na_array;
+-	ia_na_len = sizeof(ia_na_array);
++	ia_na_len = ia_na_entry_cnt * sizeof(ia_na_array[0]);
+ 	hdr_ia_na.len = htons(ntohs(hdr_ia_na.len) + ia_na_len);
+ 
+ 	// Reconfigure Accept

@@ -179,8 +179,8 @@ tsapi_odhcp6c_start(tsapi_ctx *ctx, tsapi_odhcp6c_variant variant,
     odh_env[2] = "UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1";
     odh_env[3] = NULL;
     {
-        const char *argv[] = { bin.ptr, "-e", "-l", "7", "-P", "0",
-                               "-t", "3", "-s", script.ptr,
+        const char *argv[] = { bin.ptr, "-e", "-l", "7", "-N", "try",
+                               "-P", "0", "-t", "3", "-s", script.ptr,
                                TSAPI_ODHCP6C_CLIENT_IF, NULL };
 
         if ((rc = tsapi_start_env(ctx, "odhcp6c", argv, odh_env,
@@ -227,6 +227,15 @@ tsapi_odhcp6c_saw_rejected_rerequest(tsapi_odhcp6c *dut)
 
     return o != NULL &&
            strstr(o, "observed=rejected-prefix-rerequested") != NULL;
+}
+
+bool
+tsapi_odhcp6c_saw_iana_leak(tsapi_odhcp6c *dut)
+{
+    const char *o = te_string_value(&dut->rogue.out);
+
+    return o != NULL &&
+           strstr(o, "observed=iana-solicit-nonempty") != NULL;
 }
 
 bool

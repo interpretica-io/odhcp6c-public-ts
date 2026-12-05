@@ -2,6 +2,7 @@
 
 tests = [
     'pd_status',
+    'iana_leak',
     'malformed',
 ]
 

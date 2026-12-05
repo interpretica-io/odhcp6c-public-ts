@@ -123,6 +123,16 @@ extern void tsapi_odhcp6c_rogue_out(tsapi_odhcp6c *dut, te_string *out);
 extern bool tsapi_odhcp6c_saw_rejected_rerequest(tsapi_odhcp6c *dut);
 
 /**
+ * Did the rogue server observe odhcp6c emit a non-empty IA_NA in a SOLICIT
+ * while it holds no address (the F3 uninitialised-stack disclosure)?
+ *
+ * @param dut           Handle.
+ *
+ * @return @c true if the rogue logged "observed=iana-solicit-nonempty".
+ */
+extern bool tsapi_odhcp6c_saw_iana_leak(tsapi_odhcp6c *dut);
+
+/**
  * Does odhcp6c's stderr contain a sanitizer report (ASan/UBSan)?
  *
  * @param dut           Handle.

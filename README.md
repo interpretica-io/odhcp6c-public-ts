@@ -72,7 +72,35 @@ absent on `master-fixes`, and reproduced end-to-end by the suite:
   stored address — undefined behaviour reported by UBSan on every exchange.
   Fixed by `dut/master-fixes/0002`.
 
+And one regression the suite guards against — a stack-disclosure the *obvious*
+fix for F-VLA-SEND would introduce:
+
+- **F-IANA-LEAK** (`reply-safety/iana_leak`): sizing the VLA `[cnt ? cnt : 1]`
+  but leaving `ia_na_len = sizeof(ia_na_array)` makes every SOLICIT carry a
+  28-byte IA Address of **uninitialised stack** (observed leaking a prior
+  IA Address and a stack pointer on the wire — CWE-457/200). Upstream's
+  zero-length VLA sends an empty IA_NA, so the leak is on neither upstream nor
+  the shipped fix (`0002` ties `ia_na_len` to the entry count); the test is a
+  permanent guard. Found with the abuse harness below.
+
 See `docs/findings-intake.md`.
+
+## Abuse harness (how F-IANA-LEAK was found)
+
+`scripts/abuse/` drives the real client against a hostile server/router that
+floods mutated DHCPv6 replies (DNS, S46 MAP-E/MAP-T, status, captive-portal,
+prefix-exclude) **and** raw malformed Router Advertisements (PIO, RIO, RDNSS,
+DNSSL, MTU) under ASan+UBSan, across many seeds, watching the client's stderr
+for a sanitizer abort and its own emitted options for leaked stack:
+
+```
+scripts/abuse/campaign.sh 60 6          # 60 seeds x 6s on master-fixes
+VARIANT=master-asan scripts/abuse/fuzzrig.sh 20 mix
+```
+
+The RA and reply parsers survived the battery with no sanitizer fault (the
+audit in `docs/findings-intake.md` explains the bounds that hold); the one
+defect the harness surfaced was F-IANA-LEAK.
 
 ## Run
 

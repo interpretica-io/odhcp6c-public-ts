@@ -9,6 +9,7 @@
 
           @par Tests:
           - @ref odhcp6c-ts-reply-safety-pd_status - rejected prefix installed
+          - @ref odhcp6c-ts-reply-safety-iana_leak - empty-IA_NA stack leak
           - @ref odhcp6c-ts-reply-safety-malformed - malformed reply battery
     -->
 
@@ -23,6 +24,17 @@
         <run name="pd_status">
             <script name="pd_status">
                 <objective>A prefix the server rejected must not be used. @md</objective>
+            </script>
+        </run>
+
+        <!-- @page odhcp6c-ts-reply-safety-iana_leak Empty-IA_NA stack leak
+              @objective A SOLICIT with no stored address must carry an empty
+              IA_NA, not 28 bytes of uninitialised stack.
+              @par Requirements: REQ-V6C-IANA-EMPTY
+        -->
+        <run name="iana_leak">
+            <script name="iana_leak">
+                <objective>An empty IA_NA must not leak stack. @md</objective>
             </script>
         </run>
 
