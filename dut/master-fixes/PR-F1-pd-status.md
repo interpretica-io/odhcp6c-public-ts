@@ -1,15 +1,10 @@
 # dhcpv6: do not store a prefix the server rejected
 
-dhcpv6_parse_ia() keeps a prefix even after the server rejects it with a
-non-Success Status Code. The IA Address path clears update_state in that case;
-the IA Prefix path does not, so the prefix still reaches odhcp6c_update_entry(),
-lands in STATE_IA_PD, and goes back out in the next IA_PD request. RFC 8415
-21.22 says the Status Code reports the status of the enclosing IA Prefix, so the
-client should not act on a prefix the server refused.
+When the server rejects an IA Prefix with a non-Success Status Code,
+dhcpv6_parse_ia() still stores it and re-requests it in the next IA_PD. The
+IA Address path clears update_state in this case; the IA Prefix path does not.
 
-The fix clears update_state on an IA_PREFIX error status, the same way the
-IA_ADDR path already does.
+Clear update_state on an IA_PREFIX error status, matching the IA_ADDR path.
 
-Tested against a server that advertises a prefix with NoPrefixAvail: before the
-fix the client re-requests that prefix and never binds; after it, the client
-drops the prefix and binds its address.
+Tested: with a server that returns NoPrefixAvail, the client no longer
+re-requests the rejected prefix and binds its address.
