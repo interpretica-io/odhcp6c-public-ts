@@ -63,14 +63,27 @@ extern te_errno tsapi_odhcp6c_build(tsapi_ctx *ctx,
                                     tsapi_odhcp6c_variant variant);
 
 /**
- * Create the isolated veth link and address it, through the Configurator
- * (rolled back automatically at the end of the test).
+ * Create and address the isolated veth link: the client end (odh-c) in the
+ * agent's namespace, the server end (odh-s) in namespace "srv6". The two ends
+ * must be in different namespaces or the client's multicast SOLICIT is not
+ * delivered (see the source and docs/decisions.md D8). Idempotent. Torn down
+ * by tsapi_odhcp6c_link_down() in the epilogue.
  *
  * @param ctx           Agent context.
  *
  * @return Status code.
  */
 extern te_errno tsapi_odhcp6c_link_up(tsapi_ctx *ctx);
+
+/**
+ * Tear down the veth link and the "srv6" namespace created by
+ * tsapi_odhcp6c_link_up(). Idempotent.
+ *
+ * @param ctx           Agent context.
+ *
+ * @return Status code.
+ */
+extern te_errno tsapi_odhcp6c_link_down(tsapi_ctx *ctx);
 
 /**
  * Start the rogue DHCPv6 server (of @p scenario) on the server side, then

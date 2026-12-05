@@ -12,16 +12,12 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
 
 #include "te_defs.h"
 #include "te_string.h"
 #include "te_str.h"
 #include "logger_api.h"
 #include "tapi_job.h"
-#include "tapi_cfg_base.h"
-#include "tapi_cfg_sys.h"
 #include "tapi_devtool_run.h"
 #include "te_sleep.h"
 
@@ -72,69 +68,82 @@ out:
     return 0;
 }
 
-/** Disable DAD on an interface so the link-locals come up at once. */
+/*
+ * The two veth ends must live in *different* network namespaces: on this
+ * kernel a link-scoped multicast (odhcp6c's SOLICIT to ff02::1:2) sent out one
+ * veth end is not delivered to a socket joined on the peer end when both ends
+ * share a namespace -- it does not even egress the sending interface (see
+ * scripts/abuse/mctest.sh and docs/decisions.md D8). So the client stays in the
+ * agent's namespace on odh-c and the rogue server runs in namespace "srv6" on
+ * odh-s. The Configurator cannot model a veth end that moves into a foreign
+ * namespace, so the link is provisioned with a small idempotent script
+ * (provisioning carve-out, like tsapi_chmod); it is torn down in the epilogue.
+ */
+#define TSAPI_ODHCP6C_NS "srv6"
+
+/** The link provisioning script: "<path> up|down <client-if> <server-if>". */
+static const char tsapi_odhcp6c_link_sh[] =
+    "#!/bin/sh\n"
+    "set -e\n"
+    "PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH\n"
+    "act=\"$1\"; c=\"$2\"; s=\"$3\"; ns=" TSAPI_ODHCP6C_NS "\n"
+    "ip netns del \"$ns\" 2>/dev/null || true\n"
+    "ip link del \"$c\" 2>/dev/null || true\n"
+    "if [ \"$act\" = down ]; then exit 0; fi\n"
+    "ip netns add \"$ns\"\n"
+    "ip link add \"$c\" type veth peer name \"$s\"\n"
+    "ip link set \"$s\" netns \"$ns\"\n"
+    "sysctl -qw \"net.ipv6.conf.$c.accept_dad=0\"\n"
+    "ip link set \"$c\" up\n"
+    "ip -6 addr add fe80::2/64 dev \"$c\" nodad\n"
+    "ip netns exec \"$ns\" sysctl -qw \"net.ipv6.conf.$s.accept_dad=0\"\n"
+    "ip netns exec \"$ns\" sysctl -qw \"net.ipv6.conf.$s.forwarding=1\"\n"
+    "ip netns exec \"$ns\" ip link set lo up\n"
+    "ip netns exec \"$ns\" ip link set \"$s\" up\n"
+    "ip netns exec \"$ns\" ip -6 addr add fe80::1/64 dev \"$s\" nodad\n"
+    "ip netns exec \"$ns\" ip -6 addr add 2001:db8:1::1/64 dev \"$s\" nodad\n"
+    "exit 0\n";
+
+/** Write the provisioning script to the agent and run one action on it. */
 static te_errno
-no_dad(tsapi_ctx *ctx, const char *dev)
+link_script(tsapi_ctx *ctx, const char *action)
 {
-    return tapi_cfg_sys_set_int(ctx->ta.ptr, 0, NULL,
-                                "net/ipv6/conf/%s/accept_dad", dev);
+    te_string     path = TE_STRING_INIT;
+    tsapi_run_res res = TSAPI_RUN_RES_INIT;
+    te_errno      rc;
+
+    tsapi_path(&path, "%s/build-dut/netns-link.sh", ctx->top.ptr);
+    if ((rc = tsapi_write(ctx, path.ptr, tsapi_odhcp6c_link_sh)) != 0)
+        goto out;
+    (void)tsapi_chmod(ctx, path.ptr, 0755);
+    {
+        const char *argv[] = { "bash", path.ptr, action,
+                               TSAPI_ODHCP6C_CLIENT_IF,
+                               TSAPI_ODHCP6C_SERVER_IF, NULL };
+
+        rc = tsapi_run(ctx, "netns-link", argv, NULL, NULL, 30000, &res);
+        if (rc == 0 && !(res.exited && res.status == 0)) {
+            ERROR("netns-link.sh %s failed:\n%s", action,
+                  te_string_value(&res.err));
+            rc = TE_RC(TE_TAPI, TE_ESHCMD);
+        }
+    }
+    tsapi_run_res_free(&res);
+out:
+    te_string_free(&path);
+    return rc;
 }
 
 te_errno
 tsapi_odhcp6c_link_up(tsapi_ctx *ctx)
 {
-    const char      *c = TSAPI_ODHCP6C_CLIENT_IF;
-    const char      *s = TSAPI_ODHCP6C_SERVER_IF;
-    struct sockaddr_in6 a6 = { .sin6_family = AF_INET6 };
-    cfg_handle       h;
-    te_errno         rc;
+    return link_script(ctx, "up");
+}
 
-    /*
-     * tapi_cfg_base_if_add_veth already grabs the veth and both interface
-     * resources and brings both ends up, so we must NOT add the interface
-     * resources or bring the links up again here (that double-reserves the
-     * interface and the agent returns TA_UNIX-EBUSY).
-     */
-    rc = tapi_cfg_base_if_add_veth(ctx->ta.ptr, c, s);
-    if (rc != 0 && TE_RC_GET_ERROR(rc) != TE_EEXIST)
-        return rc;
-    (void)no_dad(ctx, c);
-    (void)no_dad(ctx, s);
-
-    /*
-     * A fixed link-local on the client side too: odhcp6c sources its packets
-     * from it, and a deterministic address with DAD off is usable at once.
-     */
-    inet_pton(AF_INET6, "fe80::2", &a6.sin6_addr);
-    rc = tapi_cfg_base_if_add_net_addr(ctx->ta.ptr, c,
-                                       (const struct sockaddr *)&a6, 64,
-                                       false, &h);
-    if (rc != 0 && TE_RC_GET_ERROR(rc) != TE_EEXIST)
-        return rc;
-    memset(&a6.sin6_addr, 0, sizeof(a6.sin6_addr));
-
-    /*
-     * A routable /64 and a fixed link-local on the server side, so the rogue
-     * DHCPv6 server has an address to bind and answer from. The client side
-     * (odhcp6c) generates its own link-local; DAD is off so it is usable at
-     * once. A fixed fe80::1 on the server avoids depending on the autogenerated
-     * one, which under docker --network host is unreliable to address here.
-     */
-    inet_pton(AF_INET6, "2001:db8:1::1", &a6.sin6_addr);
-    rc = tapi_cfg_base_if_add_net_addr(ctx->ta.ptr, s,
-                                       (const struct sockaddr *)&a6, 64,
-                                       false, &h);
-    if (rc != 0 && TE_RC_GET_ERROR(rc) != TE_EEXIST)
-        return rc;
-
-    memset(&a6.sin6_addr, 0, sizeof(a6.sin6_addr));
-    inet_pton(AF_INET6, "fe80::1", &a6.sin6_addr);
-    rc = tapi_cfg_base_if_add_net_addr(ctx->ta.ptr, s,
-                                       (const struct sockaddr *)&a6, 64,
-                                       false, &h);
-    if (TE_RC_GET_ERROR(rc) == TE_EEXIST)
-        rc = 0;
-    return rc;
+te_errno
+tsapi_odhcp6c_link_down(tsapi_ctx *ctx)
+{
+    return link_script(ctx, "down");
 }
 
 te_errno
@@ -170,10 +179,16 @@ tsapi_odhcp6c_start(tsapi_ctx *ctx, tsapi_odhcp6c_variant variant,
         goto out;
     (void)tsapi_chmod(ctx, script.ptr, 0755);
 
-    /* the rogue DHCPv6 server on the server side, with the chosen scenario */
+    /*
+     * The rogue DHCPv6 server on the server side, in namespace srv6 (see
+     * link_up). "env" runs it there with a known PATH so "ip" resolves, with no
+     * shell; its stdout (the observation lines) still flows back to dut->rogue.
+     */
     tsapi_path(&rogue, "%s/build-dut/rogue-dhcpv6", ctx->top.ptr);
     {
-        const char *rargv[] = { rogue.ptr, TSAPI_ODHCP6C_SERVER_IF,
+        const char *rargv[] = { "env", "PATH=/usr/sbin:/sbin:/usr/bin:/bin",
+                                "ip", "netns", "exec", TSAPI_ODHCP6C_NS,
+                                rogue.ptr, TSAPI_ODHCP6C_SERVER_IF,
                                 scenario, NULL };
 
         if ((rc = tsapi_start(ctx, "rogue-dhcpv6", rargv, &dut->rogue)) != 0)
@@ -200,7 +215,15 @@ tsapi_odhcp6c_start(tsapi_ctx *ctx, tsapi_odhcp6c_variant variant,
                                   &dut->odhcp6c)) != 0)
             goto out;
     }
-    te_motivated_sleep(5, "let odhcp6c solicit, request and settle");
+    /*
+     * odhcp6c calls its state script for "bound"/"informed" only after a fixed
+     * script_sync_delay (10 s, no CLI override): script_call() forks a child
+     * that sleep()s that long before dumping the environment, so it can report
+     * the DHCP lease and a router advertisement together. Wait past it so the
+     * lease shows up in the dump; the SOLICIT/REQUEST the safety tests observe
+     * has long since happened by then.
+     */
+    te_motivated_sleep(13, "let odhcp6c bind and fire the delayed state script");
     dut->started = true;
 
 out:
