@@ -89,16 +89,29 @@ tsapi_odhcp6c_link_up(tsapi_ctx *ctx)
     cfg_handle       h;
     te_errno         rc;
 
+    /*
+     * tapi_cfg_base_if_add_veth already grabs the veth and both interface
+     * resources and brings both ends up, so we must NOT add the interface
+     * resources or bring the links up again here (that double-reserves the
+     * interface and the agent returns TA_UNIX-EBUSY).
+     */
     rc = tapi_cfg_base_if_add_veth(ctx->ta.ptr, c, s);
     if (rc != 0 && TE_RC_GET_ERROR(rc) != TE_EEXIST)
         return rc;
-    (void)tapi_cfg_base_if_add_rsrc(ctx->ta.ptr, c);
-    (void)tapi_cfg_base_if_add_rsrc(ctx->ta.ptr, s);
     (void)no_dad(ctx, c);
     (void)no_dad(ctx, s);
-    if ((rc = tapi_cfg_base_if_up(ctx->ta.ptr, c)) != 0 ||
-        (rc = tapi_cfg_base_if_up(ctx->ta.ptr, s)) != 0)
+
+    /*
+     * A fixed link-local on the client side too: odhcp6c sources its packets
+     * from it, and a deterministic address with DAD off is usable at once.
+     */
+    inet_pton(AF_INET6, "fe80::2", &a6.sin6_addr);
+    rc = tapi_cfg_base_if_add_net_addr(ctx->ta.ptr, c,
+                                       (const struct sockaddr *)&a6, 64,
+                                       false, &h);
+    if (rc != 0 && TE_RC_GET_ERROR(rc) != TE_EEXIST)
         return rc;
+    memset(&a6.sin6_addr, 0, sizeof(a6.sin6_addr));
 
     /*
      * A routable /64 and a fixed link-local on the server side, so the rogue

@@ -88,6 +88,30 @@ consequences → how verified.
   `observed=rejected-prefix-rerequested` line into a verdict; the finding is
   present on master-asan and absent on master-fixes.
 
+## D8 — On-wire DHCPv6 needs the server side in its own netns
+- **Context**: odhcp6c multicasts its SOLICIT to `ff02::1:2`. On this kernel a
+  link-scoped multicast sent out one veth end is **not** delivered to a socket
+  joined on the peer end when both ends live in the same network namespace —
+  verified directly: the packet does not even egress the sending interface
+  (`scripts/abuse/mctest.sh`). A unicast reply works, but the client cannot be
+  reached by the initial multicast.
+- **Choice**: the on-wire topology puts the hostile server/router in a separate
+  netns from the client, joined by the veth pair (the client in the root netns
+  on `odh-c`, the rogue in netns `srv6` on `odh-s`). The abuse harness
+  (`scripts/abuse/`) does exactly this and is the validated on-wire coverage.
+- **Status**: the TE prologue currently brings the veth up through the
+  Configurator (`tapi_cfg_base_if_add_veth`), which keeps both ends in the
+  agent's netns, so the TE reply-safety / client-lifecycle groups need their
+  server side moved into a netns (a netns Test Agent via `tapi_host_ns`, or a
+  provisioning step that runs the rogue under `ip netns exec`) before they pass
+  on a single-host agent. Until then the deterministic findings they encode are
+  reproduced and gated by `scripts/abuse/` (F-IANA-LEAK by `verify_f3.sh`,
+  F-PD-STATUS and F-VLA-SEND by the seeded campaign). This is the suite's one
+  open integration gap; the engine, DUT build, test compilation and the
+  prologue's build step all run green under the real TE on lasirena.
+- **Verified**: `scripts/abuse/mctest.sh` shows single-netns delivery fails;
+  the netns rig in `scripts/abuse/fuzzrig.sh` delivers and the client binds.
+
 ## D7 — The abuse harness is kept, and the naive VLA fix is rejected
 - **Context**: F-VLA-SEND (a zero-length VLA on every SOLICIT) has an obvious
   one-line fix: size the array `[cnt ? cnt : 1]`. Applied naively it keeps
